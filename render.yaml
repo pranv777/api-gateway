@@ -3,6 +3,7 @@ services:
     name: api-gateway-demo
     runtime: python
     plan: free
+    region: singapore
 
     buildCommand: pip install --constraint gateway/constraints.txt ./gateway
 
