@@ -134,6 +134,7 @@ def make_settings() -> Callable[..., Settings]:
             "jwt_secret": TEST_JWT_SECRET,
             "token_bucket_capacity": 1000,
             "token_bucket_refill_rate": 1000.0,
+            "rate_limit_algorithm": "token_bucket",
             "sliding_window_limit": 1000,
             "sliding_window_seconds": 60,
             "user_limit_multiplier": 1.0,

@@ -35,8 +35,8 @@ keyed by identity.
 ## Quick start
 
 **Which `.env`?** The root `.env` (from `.env.example`) configures `docker compose`.
-Only if you run the gateway outside Docker, also copy `gateway/.env.example` to `gateway/.env`
-and use literal values there (no `${...}` expansion).
+Only if you run the gateway outside Docker, also copy `gateway/.env.example` to `gateway/.env`.
+The dotenv loader supports `${...}` expansion; keep database credentials consistent.
 
 Requires Docker with Compose v2.
 
@@ -50,6 +50,18 @@ docker compose run --rm migrate       # explicit setup step: Alembic migrations
 ```
 
 Swagger UI: <http://localhost:8000/docs>  ·  Health: `/health` (liveness), `/ready` (DB + Redis)
+
+## Free public demo deployment
+
+Use the [Render deployment guide](docs/DEPLOYMENT.md): **one Free Render web service**,
+**Neon Free PostgreSQL**, and **Upstash Free Redis**. Connect the repository as a Render
+Blueprint using `render.yaml`, provide the two database URLs, and deploy. Render supplies
+HTTPS and generates the JWT secret. No Caddy or paid private services are needed.
+
+The free demo uses Render's native Python runtime. The gateway and both localhost-only
+upstreams run as three processes in one web service. They share a deployment and restart
+together. Local Compose still uses separate containers. Product/order data are shared
+demo data and reset on restart; free-tier quotas and cold starts apply.
 
 ### Try it
 
@@ -162,12 +174,12 @@ services/products|orders  demo upstream services
 The integration tests use **real PostgreSQL and Redis** (the test database is dropped/recreated
 for every test and Redis DB 15 is flushed, so use disposable instances).
 
-**In Docker (easiest):**
+**In isolated Docker infrastructure (recommended):**
 
 ```bash
-docker compose run --rm test                                   # whole suite
-docker compose run --rm test pytest --cov=app --cov-report=term-missing
-docker compose run --rm test ruff check . && docker compose run --rm test ruff format --check .
+docker compose -f docker-compose.test.yml -p api-gateway-tests run --build --rm test
+docker compose -f docker-compose.test.yml -p api-gateway-tests run --rm test pytest --cov=app --cov-report=term-missing
+docker compose -f docker-compose.test.yml -p api-gateway-tests down --volumes --remove-orphans
 ```
 
 If your PostgreSQL volume already existed before you first ran this, the `gateway_test`
@@ -178,7 +190,7 @@ database was not auto-created: `docker compose exec postgres createdb -U gateway
 ```bash
 cd gateway
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install --constraint constraints.txt -e ".[dev]"
 
 export TEST_DATABASE_URL="postgresql+asyncpg://gateway:YOUR_PASSWORD@127.0.0.1:5433/gateway_test"
 export TEST_REDIS_URL="redis://127.0.0.1:6379/15"
@@ -195,7 +207,7 @@ ruff check . && ruff format --check .
 cd gateway
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+pip install --constraint constraints.txt -e ".[dev]"
 
 $env:TEST_DATABASE_URL = "postgresql+asyncpg://gateway:YOUR_PASSWORD@127.0.0.1:5433/gateway_test"
 $env:TEST_REDIS_URL = "redis://127.0.0.1:6379/15"
@@ -299,5 +311,5 @@ Benchmark JSON output is written to `gateway/benchmarks/results/`.
 
 ## Out of scope
 
-No frontend, Nginx, Prometheus/Grafana, Kubernetes, service discovery, load balancing, tracing,
+No frontend, Prometheus/Grafana, Kubernetes, service discovery, load balancing, tracing,
 circuit breakers, retries, OAuth, refresh tokens, billing or RBAC.

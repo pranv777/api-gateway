@@ -3,6 +3,7 @@
 Run with:  uvicorn --factory app.main:create_app
 """
 
+import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator
@@ -15,6 +16,7 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import text
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import analytics, api_keys, auth, proxy
 from app.core.config import Settings
@@ -38,7 +40,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_engine(settings.database_url)
-        redis = Redis.from_url(settings.redis_url)
+        redis = Redis.from_url(
+            settings.redis_url,
+            socket_connect_timeout=settings.redis_connect_timeout_seconds,
+            socket_timeout=settings.redis_socket_timeout_seconds,
+        )
         # One shared client = one connection pool, reused across all forwarded requests.
         http_client = httpx.AsyncClient(
             transport=http_transport,
@@ -54,6 +60,7 @@ def create_app(
             follow_redirects=False,
         )
         app.state.engine = engine
+        app.state.password_slots = asyncio.Semaphore(settings.password_work_concurrency)
         app.state.sessionmaker = create_sessionmaker(engine)
         app.state.redis = redis
         app.state.rate_limiter = RateLimiter(redis, settings)
@@ -69,10 +76,14 @@ def create_app(
     app = FastAPI(
         title="API Gateway",
         version="1.0.0",
-        description="Authenticated, rate-limited gateway for the product and order services.",
+        description=(
+            "Authenticated, rate-limited gateway for demo product and order services. "
+            "Product and order records are shared between users and reset when services restart."
+        ),
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(auth.router)
@@ -87,10 +98,12 @@ def create_app(
 
     @app.get("/ready", tags=["ops"])
     async def ready(request: Request) -> JSONResponse:
-        """Readiness: PostgreSQL and Redis are reachable."""
+        """Readiness: required database tables exist and Redis is reachable."""
         try:
             async with request.app.state.sessionmaker() as session:
                 await session.execute(text("SELECT 1"))
+                for table in ("users", "api_keys", "request_logs"):
+                    await session.execute(text(f"SELECT 1 FROM {table} LIMIT 0"))
             await request.app.state.redis.ping()
         except Exception:
             logger.exception("readiness check failed")

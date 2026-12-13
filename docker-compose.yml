@@ -71,7 +71,8 @@ services:
 
   gateway:
     build:
-      context: ./gateway
+      context: .
+      dockerfile: gateway/Dockerfile
       target: base
     environment: *gateway-env
     ports:
@@ -90,7 +91,8 @@ services:
   # Explicit setup step:  docker compose run --rm migrate
   migrate:
     build:
-      context: ./gateway
+      context: .
+      dockerfile: gateway/Dockerfile
       target: base
     profiles: ["setup"]
     environment: *gateway-env
@@ -101,7 +103,8 @@ services:
   # Test suite:  docker compose run --rm test
   test:
     build:
-      context: ./gateway
+      context: .
+      dockerfile: gateway/Dockerfile
       target: dev
     profiles: ["test"]
     environment:

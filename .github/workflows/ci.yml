@@ -68,12 +68,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: gateway/pyproject.toml
+          cache-dependency-path: |
+            gateway/pyproject.toml
+            gateway/constraints.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ".[dev]"
+          python -m pip install --constraint constraints.txt ".[dev]"
           python -m pip check
 
       - name: Check lint
@@ -103,6 +105,10 @@ jobs:
           --cov-report=term-missing
           --cov-report=xml:coverage.xml
           --junitxml=test-results.xml
+
+      - name: Build local gateway image
+        working-directory: .
+        run: docker build -f gateway/Dockerfile --target base -t api-gateway-local:ci .
 
       - name: Upload test reports
         if: ${{ always() }}

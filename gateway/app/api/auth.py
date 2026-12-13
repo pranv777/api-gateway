@@ -54,8 +54,12 @@ class TokenOut(BaseModel):
     response_model=UserOut,
     dependencies=[Depends(enforce_auth_ip_limit)],
 )
-async def register(body: RegisterRequest, session: AsyncSession = Depends(get_session)) -> User:
-    user = User(email=body.email, password_hash=await hash_password_async(body.password))
+async def register(
+    body: RegisterRequest, request: Request, session: AsyncSession = Depends(get_session)
+) -> User:
+    async with request.app.state.password_slots:
+        password_hash = await hash_password_async(body.password)
+    user = User(email=body.email, password_hash=password_hash)
     session.add(user)
     try:
         await session.commit()
@@ -74,7 +78,8 @@ async def login(
     ).scalar_one_or_none()
     # Always run a password verification (against a dummy hash if the user is unknown) so
     # response time does not reveal whether the email exists.
-    valid = await verify_password_async(body.password, user.password_hash if user else None)
+    async with request.app.state.password_slots:
+        valid = await verify_password_async(body.password, user.password_hash if user else None)
     if user is None or not valid:
         raise HTTPException(
             status_code=401,
