@@ -4,10 +4,10 @@ import asyncio
 
 from alembic import context
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.db.models import Base
 from app.core.config import Settings
+from app.db.models import Base
+from app.db.session import create_engine
 
 config = context.config
 target_metadata = Base.metadata
@@ -40,7 +40,7 @@ def _run_sync_migrations(connection: Connection) -> None:
 
 
 async def run_migrations_online() -> None:
-    engine = create_async_engine(_database_url())
+    engine = create_engine(_database_url())
     async with engine.connect() as connection:
         await connection.run_sync(_run_sync_migrations)
     await engine.dispose()

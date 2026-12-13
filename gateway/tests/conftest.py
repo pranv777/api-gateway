@@ -7,12 +7,12 @@ are skipped, unless REQUIRE_INFRA=1 is set (as in the docker-compose `test` serv
 case they fail.
 """
 
-import os
 import asyncio
-from pathlib import Path
+import os
 from collections.abc import Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -55,6 +55,7 @@ def migrate_test_database() -> None:
     )
     config.attributes["database_url"] = TEST_DATABASE_URL
     command.upgrade(config, "head")
+
 
 @dataclass
 class Infra:
@@ -133,12 +134,15 @@ def make_settings() -> Callable[..., Settings]:
             "jwt_secret": TEST_JWT_SECRET,
             "token_bucket_capacity": 1000,
             "token_bucket_refill_rate": 1000.0,
+            "rate_limit_algorithm": "token_bucket",
             "sliding_window_limit": 1000,
             "sliding_window_seconds": 60,
             "user_limit_multiplier": 1.0,
             "ip_rate_limit_requests": 10_000,
             "auth_rate_limit_attempts": 1000,
             "upstream_timeout_seconds": 2.0,
+            "product_service_url": "http://products:8001",
+            "order_service_url": "http://orders:8002",
         }
         values.update(overrides)
         return Settings(**{"_env_file": None, **values})
@@ -202,12 +206,10 @@ def validate_test_targets(database_url: str, redis_url: str) -> None:
 
     if database != "gateway_test":
         raise RuntimeError(
-            "Refusing destructive test setup: "
-            "TEST_DATABASE_URL must target 'gateway_test'."
+            "Refusing destructive test setup: TEST_DATABASE_URL must target 'gateway_test'."
         )
 
     if redis_db != 15:
         raise RuntimeError(
-            "Refusing destructive test setup: "
-            "TEST_REDIS_URL must target Redis database 15."
+            "Refusing destructive test setup: TEST_REDIS_URL must target Redis database 15."
         )

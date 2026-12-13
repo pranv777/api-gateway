@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: api-gateway-demo
+    runtime: python
+    plan: free
+
+    buildCommand: pip install --constraint gateway/constraints.txt ./gateway
+
+    startCommand: |
+      set -e
+      cd gateway
+
+      export ALLOWED_HOSTS="$(python -c 'import json,os; print(json.dumps([os.environ["RENDER_EXTERNAL_HOSTNAME"],"127.0.0.1","localhost"]))')"
+
+      python -m alembic upgrade head
+
+      python -m uvicorn main:app --app-dir ../services/products --host 127.0.0.1 --port 8001 &
+      products=$!
+
+      python -m uvicorn main:app --app-dir ../services/orders --host 127.0.0.1 --port 8002 &
+      orders=$!
+
+      python -m uvicorn --factory app.main:create_app --host 0.0.0.0 --port "$PORT" --proxy-headers --forwarded-allow-ips "*" &
+      gateway=$!
+
+      trap 'kill "$products" "$orders" "$gateway" 2>/dev/null || true' EXIT
+      trap 'exit 0' TERM INT
+      wait -n "$products" "$orders" "$gateway" || true
+      exit 1
+
+    healthCheckPath: /health
+
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.16"
+
+      - key: ENVIRONMENT
+        value: production
+
+      - key: DATABASE_URL
+        sync: false
+
+      - key: REDIS_URL
+        sync: false
+
+      - key: JWT_SECRET
+        generateValue: true
+
+      - key: PRODUCT_SERVICE_URL
+        value: http://127.0.0.1:8001
+
+      - key: ORDER_SERVICE_URL
+        value: http://127.0.0.1:8002
+
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"

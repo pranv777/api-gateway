@@ -1,8 +1,8 @@
 """Application settings, loaded from environment variables (and an optional .env file)."""
 
 import math
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
@@ -28,17 +28,23 @@ class Settings(BaseSettings):
         env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
-    environment: str = "development"
+    environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
+    allowed_hosts: list[str] = Field(default_factory=lambda: ["*"])
 
     database_url: str
     redis_url: str
+    redis_connect_timeout_seconds: float = Field(default=2.0, gt=0)
+    redis_socket_timeout_seconds: float = Field(default=2.0, gt=0)
 
     # --- JWT ---
     jwt_secret: SecretStr
     jwt_expire_minutes: int = Field(default=30, ge=1)
+    # Argon2 allocates substantial memory per job; bound concurrent work on small instances.
+    password_work_concurrency: int = Field(default=2, ge=1)
 
     # --- Rate limiting ---
     rate_limit_algorithm: RateLimitAlgorithm = "token_bucket"
@@ -76,8 +82,20 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET must be at least 32 characters (try: openssl rand -hex 32)"
             )
-        if self.environment == "production" and secret.startswith("replace-with"):
-            raise ValueError("JWT_SECRET still has its placeholder value")
+        if self.environment == "production":
+            if secret.lower().startswith(
+                (
+                    "replace-with",
+                    "change-me",
+                    "changeme",
+                    "test-secret",
+                    "ci-only",
+                    "benchmark-secret",
+                )
+            ):
+                raise ValueError("JWT_SECRET must be a fresh production secret")
+            if not self.allowed_hosts or "*" in self.allowed_hosts:
+                raise ValueError("ALLOWED_HOSTS must explicitly list production hostnames")
         return self
 
     def limit_for(self, scope: LimitScope) -> LimitConfig:
